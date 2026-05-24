@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台股潛在報酬率追蹤榜</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #ff4d4d; /* 台灣股市紅色代表上漲/多頭 */
+            --border-color: #333333;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 15px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        h2 {
+            text-align: center;
+            color: #fff;
+            margin-bottom: 20px;
+        }
+
+        /* 輸入表單樣式 */
+        .input-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 5px;
+            color: #aaa;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+            background-color: #2a2a2a;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: #fff;
+            font-size: 16px; /* 防止 iOS 輸入時畫面放大 */
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #cc3b3b;
+        }
+
+        /* 列表樣式 */
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 0 5px;
+        }
+
+        .stock-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .stock-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 15px;
+            position: relative;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .stock-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 8px;
+        }
+
+        .stock-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .potential-badge {
+            font-size: 18px;
+            font-weight: bold;
+            color: #ff4d4d;
+        }
+
+        .stock-details {
+            font-size: 14px;
+            color: #aaa;
+            line-height: 1.5;
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: auto;
+            padding: 2px 8px;
+            background-color: #444;
+            font-size: 12px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>📊 台股潛在報酬率追蹤榜</h2>
+
+    <div class="input-card">
+        <div class="form-group">
+            <label>股票代號/名稱</label>
+            <input type="text" id="stockName" placeholder="例如: 2330 台積電">
+        </div>
+        <div class="form-group">
+            <label>券商平均目標價 ($)</label>
+            <input type="number" id="targetPrice" placeholder="例如: 1050" step="any">
+        </div>
+        <div class="form-group">
+            <label>目前市場現價 ($)</label>
+            <input type="number" id="currentPrice" placeholder="例如: 850" step="any">
+        </div>
+        <button onclick="addStock()">➕ 新增至排行榜</button>
+    </div>
+
+    <div class="list-header">
+        <span style="color: #aaa; font-size: 14px;">🔥 依潛在報酬率從高到低排序</span>
+        <button onclick="clearAll()" style="width:auto; padding: 3px 8px; font-size:12px; background-color:#333;">清除全部</button>
+    </div>
+
+    <div class="stock-list" id="stockList">
+        </div>
+</div>
+
+<script>
+    // 初始化：從手機的本地瀏覽器儲存空間（LocalStorage）讀取舊資料
+    let stocks = JSON.parse(localStorage.getItem('myStocks')) || [];
+
+    // 畫面載入時自動渲染一次
+    window.onload = function() {
+        renderList();
+    };
+
+    // 新增股票功能
+    function addStock() {
+        const name = document.getElementById('stockName').value.trim();
+        const target = parseFloat(document.getElementById('targetPrice').value);
+        const current = parseFloat(document.getElementById('currentPrice').value);
+
+        if (!name || isNaN(target) || isNaN(current)) {
+            alert('請填寫完整的股票資訊與價格！');
+            return;
+        }
+
+        if (current <= 0) {
+            alert('現價必須大於 0');
+            return;
+        }
+
+        // 計算潛在報酬率公式: ((目標價 - 現價) / 現價) * 100
+        const potentialReturn = ((target - current) / current) * 100;
+
+        // 建立股票物件並紀錄時間
+        const now = new Date();
+        const timeString = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+        const newStock = {
+            id: Date.now(),
+            name: name,
+            target: target,
+            current: current,
+            potential: potentialReturn,
+            date: timeString
+        };
+
+        stocks.push(newStock);
+        saveAndRender();
+
+        // 清空輸入欄位方便下一次輸入
+        document.getElementById('stockName').value = '';
+        document.getElementById('targetPrice').value = '';
+        document.getElementById('currentPrice').value = '';
+    }
+
+    // 儲存並渲染畫面
+    function saveAndRender() {
+        // 核心邏輯：從高到低排序 (Potential 大的在前面)
+        stocks.sort((a, b) => b.potential - a.potential);
+        
+        // 存入手機 LocalStorage，這樣網頁關掉資料也不會不見
+        localStorage.setItem('myStocks', JSON.stringify(stocks));
+        renderList();
+    }
+
+    // 將資料畫在手機網頁上
+    function renderList() {
+        const listContainer = document.getElementById('stockList');
+        listContainer.innerHTML = '';
+
+        if (stocks.length === 0) {
+            listContainer.innerHTML = '<p style="text-align:center; color:#666; margin-top:20px;">目前榜單空空如也，快輸入資料吧！</p>';
+            return;
+        }
+
+        stocks.forEach(stock => {
+            const card = document.createElement('div');
+            card.className = 'stock-card';
+            
+            // 格式化顯示百分比
+            const potentialText = stock.potential > 0 ? `+${stock.potential.toFixed(2)}%` : `${stock.potential.toFixed(2)}%`;
+
+            card.innerHTML = `
+                <div class="stock-title">
+                    <span class="stock-name">${stock.name}</span>
+                    <span class="potential-badge">${potentialText}</span>
+                </div>
+                <div class="stock-details">
+                    <div>🎯 券商平均目標價：$${stock.target}</div>
+                    <div>💵 目前市場現價：$${stock.current}</div>
+                    <div>📅 記錄更新時間：${stock.date}</div>
+                </div>
+                <button class="delete-btn" onclick="deleteStock(${stock.id})">刪除</button>
+            `;
+            listContainer.appendChild(card);
+        });
+    }
+
+    // 刪除單筆股票
+    function deleteStock(id) {
+        stocks = stocks.filter(stock => stock.id !== id);
+        saveAndRender();
+    }
+
+    // 清除全部
+    function clearAll() {
+        if (confirm('確定要清空所有的追蹤股票嗎？')) {
+            stocks = [];
+            saveAndRender();
+        }
+    }
+</script>
+
+</body>
+</html>
